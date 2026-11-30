@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<robot name="clover" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:arg name="front_gazebo" default="true"/>
+  <xacro:include filename="$(find clover_description)/urdf/clover/clover4.xacro"/>
+  <xacro:include filename="$(find clover_vla_sim)/urdf/payload.xacro"/>
+</robot>

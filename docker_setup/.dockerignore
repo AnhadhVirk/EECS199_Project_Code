@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!kit/
+!kit/**
+!scripts/
+!scripts/**
+**/__pycache__
+**/*.pyc

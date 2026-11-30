@@ -1,0 +1,31 @@
+Bootstrap: docker
+From: ubuntu:20.04
+
+%labels
+    Description Ubuntu20 ROS Noetic Clover/PX4 build dependencies and Colosseum Python client
+    Status Reference recipe; not built or runtime-tested by the guide author
+
+%files
+    linux/install_dependencies.sh /opt/clover-tools/install_dependencies.sh
+    linux/install_bridge.sh /opt/clover-tools/install_bridge.sh
+
+%post
+    /bin/bash /opt/clover-tools/install_dependencies.sh
+    /bin/bash /opt/clover-tools/install_bridge.sh /opt/colosseum-client /opt/clover-render-venv
+    mkdir -p /work /workspace
+    apt-get clean
+
+%environment
+    export LANG=C.UTF-8
+    export LC_ALL=C.UTF-8
+    export PYTHONNOUSERSITE=1
+
+%runscript
+    exec /bin/bash "$@"
+
+%help
+    Build from the starter-kit root on an authorized builder. On HPC3 ask RCIC
+    to build this recipe. No Unreal Engine source, scene, host NVIDIA driver,
+    trained policy, or compiled Clover/PX4 workspace is included.
+    Build Clover in writable /work/stack with linux/build_clover.sh, archive it,
+    and restore it at exactly /work/stack in subsequent jobs.

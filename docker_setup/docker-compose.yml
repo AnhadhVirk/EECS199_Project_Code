@@ -1,0 +1,31 @@
+# Local Linux NVIDIA host. RunPod deploys the image directly; do not run Compose inside a Pod.
+services:
+  clover:
+    image: ${CLOVER_IMAGE:-clover-sim:v1}
+    platform: linux/amd64
+    build:
+      context: .
+      args:
+        CLOVER_BUILD_JOBS: ${CLOVER_BUILD_JOBS:-2}
+    command: ["${CLOVER_MODE:-dev}"]
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics,display
+      PUBLIC_KEY: ${PUBLIC_KEY:-}
+      CLOVER_RENDER_EXE: ${CLOVER_RENDER_EXE:-/workspace/renderer/Blocks.sh}
+      CLOVER_UE_ADAPTER: ${CLOVER_UE_ADAPTER:-0}
+      CLOVER_RENDER_HZ: ${CLOVER_RENDER_HZ:-5}
+    volumes:
+      - clover-workspace:/workspace
+    ports:
+      - "127.0.0.1:${CLOVER_SSH_PORT:-2222}:22"
+    shm_size: "2gb"
+    stop_grace_period: 45s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+volumes:
+  clover-workspace:

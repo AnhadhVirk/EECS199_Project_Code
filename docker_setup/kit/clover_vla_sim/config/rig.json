@@ -1,0 +1,67 @@
+{
+  "note": "EXAMPLE ONLY: replace forward camera and bracket measurements with your real assembly.",
+  "vehicle_name": "CloverRig",
+  "gazebo_link": "clover::base_link",
+  "gazebo_origin_enu_m": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "airsim_origin_ned_m": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "width": 320,
+  "height": 240,
+  "render_hz": 5.0,
+  "front": {
+    "airsim_camera": "front_center",
+    "xyz_flu_m": [
+      0.11,
+      0.0,
+      0.025
+    ],
+    "rpy_flu_rad": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "horizontal_fov_deg": 90.0,
+    "optical_frame": "front_camera_optical"
+  },
+  "down": {
+    "airsim_camera": "bottom_center",
+    "xyz_flu_m": [
+      0.055,
+      0.0,
+      -0.03
+    ],
+    "rpy_flu_rad": [
+      0.0,
+      1.5707963267948966,
+      0.0
+    ],
+    "horizontal_fov_deg": 120.0,
+    "optical_frame": "vla_down_camera_optical"
+  },
+  "payload": {
+    "camera_mass_kg": 0.015,
+    "camera_box_xyz_m": [
+      0.009,
+      0.025,
+      0.024
+    ],
+    "bracket_mass_kg": 0.012,
+    "bracket_origin_flu_m": [
+      0.05,
+      0.0,
+      0.0
+    ],
+    "bracket_length_m": 0.05,
+    "bracket_width_m": 0.04,
+    "bracket_upright_height_m": 0.03,
+    "bracket_thickness_m": 0.003
+  },
+  "rpc_port": 41451
+}

@@ -1,0 +1,10 @@
+<launch>
+  <arg name="host" default="127.0.0.1"/>
+  <arg name="port" default="41451"/>
+  <arg name="hz" default="5.0"/>
+  <arg name="python" default="$(env HOME)/clover-render-venv/bin/python"/>
+  <node name="clover_unreal_renderer" pkg="clover_vla_sim" type="renderer_bridge.py" required="true" output="screen" launch-prefix="$(arg python)">
+    <param name="host" value="$(arg host)"/><param name="port" value="$(arg port)"/><param name="hz" value="$(arg hz)"/>
+    <param name="rig" value="$(find clover_vla_sim)/config/rig.json"/>
+  </node>
+</launch>

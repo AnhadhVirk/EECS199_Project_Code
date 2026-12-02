@@ -31,12 +31,25 @@ def main():
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--save-every", type=int, default=250)
     a = p.parse_args()
+    devices = jax.devices()
+    gpu_count = len(devices)
+    if not devices or any(d.platform != "gpu" for d in devices):
+        p.error("JAX did not find NVIDIA GPUs; check the Slurm allocation, --nv, and CUDA/JAX compatibility")
+    if jax.process_count() != 1 or jax.local_device_count() != gpu_count:
+        p.error("this kit supports multiple GPUs on one node, with one training process")
+    # Slurm assigns a GPU list to the job. Check it when available, rather than
+    # accidentally training on a subset if the image cannot use one of the GPUs.
+    allocated = os.environ.get("SLURM_JOB_GPUS", "")
+    if allocated:
+        allocated_count = len(allocated.split(","))
+        if gpu_count != allocated_count:
+            p.error(f"Slurm allocated {allocated_count} GPUs ({allocated}), but JAX sees {gpu_count}: {devices}")
+    print(f"JAX training on {gpu_count} GPUs: {devices}", flush=True)
     if Path(a.experiment).name != a.experiment or a.experiment in ("", ".", ".."):
         p.error("invalid experiment name")
-    if min(a.steps,a.batch,a.save_every)<1 or a.batch % jax.device_count():
-        p.error("positive counts and a batch divisible by GPU count are required")
-    if any(d.platform != "gpu" for d in jax.devices()):
-        p.error("JAX did not find the allocated GPU")
+    if min(a.steps,a.batch,a.save_every)<1 or a.batch % gpu_count:
+        p.error(f"steps, batch and save-every must be positive; global batch must be divisible by {gpu_count} GPUs")
+    print(f"Global batch {a.batch}; {a.batch // gpu_count} samples per GPU", flush=True)
     root = Path(os.environ["HF_LEROBOT_HOME"]) / a.repo
     info = json.loads((root/"meta/info.json").read_text())
     manifest = (root/"conversion.json").read_bytes()
@@ -59,7 +72,7 @@ def main():
             print("Training already complete")
             return
         cfg = config(a.repo,horizon,exp_name=a.experiment,batch_size=a.batch,num_train_steps=a.steps,
-                     num_workers=4,fsdp_devices=jax.device_count(),save_interval=a.save_every,keep_period=None,
+                     num_workers=4,fsdp_devices=gpu_count,save_interval=a.save_every,keep_period=None,
                      checkpoint_base_dir="/work/training/checkpoints",resume=True,wandb_enabled=False)
         runpy.run_path("/opt/openpi/scripts/train.py")["main"](cfg)
         final = cfg.checkpoint_dir / str(a.steps-1)

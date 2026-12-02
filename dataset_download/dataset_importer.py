@@ -111,7 +111,10 @@ class DatasetImporter:
         parquetFiles: Optional[list[str]] = None,
     ) -> dict:
         """
-        Convert UAVFlow dataset to LeRobot format using streaming.
+        Convert UAVFlow to the legacy custom episode format using streaming.
+
+        This is not a LeRobot dataset. Use convert_uavflow_lerobot.py for
+        OpenPI-compatible LeRobot output.
         
         Args:
             outputDir: Directory to write LeRobot-formatted episodes

@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -p gpu32
+#SBATCH -p free-gpu32
 #SBATCH --gres=gpu:RTX6000:2
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

@@ -15,5 +15,11 @@ COPY scripts /opt/clover-docker
 RUN sed -i 's/\r$//' /opt/clover-docker/*.sh && chmod +x /opt/clover-docker/*.sh &&     cp /opt/clover-docker/supervisord.conf /etc/supervisor/clover.conf &&     printf '\nsource /opt/clover/stack/catkin_ws/devel/setup.bash\nsource /usr/share/gazebo/setup.sh\n' >> /home/clover/.bashrc
 EXPOSE 22
 WORKDIR /workspace
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      xfce4 xfce4-terminal dbus-x11 \
+      tigervnc-standalone-server tigervnc-common \
+      novnc websockify && \
+    rm -rf /var/lib/apt/lists/*
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/opt/clover-docker/entrypoint.sh"]
 CMD ["dev"]

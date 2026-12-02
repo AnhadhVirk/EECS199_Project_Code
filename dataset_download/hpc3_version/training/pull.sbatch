@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH -J pull-v2-train
+#SBATCH --tmp=180G   
 #SBATCH -p standard
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

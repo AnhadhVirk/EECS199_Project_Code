@@ -6,7 +6,9 @@ base="${BASE:-/pub/$USER/uavflow}"
 mkdir -p "$base/training" "$base/cache"
 kit="${SLURM_SUBMIT_DIR:-$PWD}"
 gpu=()
-if [[ $1 == train.py ]]; then gpu=(--nv); fi
+case "${1##*/}" in
+    train.py|train_with_logging.py) gpu=(--nv) ;;
+esac
 export SINGULARITYENV_HF_LEROBOT_HOME=/work/lerobot
 export SINGULARITYENV_HF_HOME=/work/cache/huggingface
 export SINGULARITYENV_HF_TOKEN_PATH="$HOME/.cache/huggingface/token"

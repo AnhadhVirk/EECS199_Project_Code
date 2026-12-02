@@ -1,0 +1,11 @@
+name: uavflow-convert
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - numpy=1.26.*
+  - pyarrow=19.*
+  - pillow=11.*
+  - datasets=3.6.0
+  - huggingface_hub>=0.32.3,<1

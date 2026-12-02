@@ -94,6 +94,7 @@ class Plan:
 
 def index_shards(files, args):
     plan = Plan()
+    skipped = set()
     complete = 0
     for path in files:
         with pq.ParquetFile(path) as pf:
@@ -106,6 +107,8 @@ def index_shards(files, args):
                                              columns=["id", "frame_idx", "log"], use_threads=False):
                     for row, (key, t) in enumerate(zip(batch.column(0).to_pylist(),
                                                        batch.column(1).to_pylist())):
+                        if key in skipped:
+                            continue
                         if key not in plan.episodes:
                             if args.limit_episodes and len(plan.episodes) == args.limit_episodes:
                                 continue
@@ -114,9 +117,16 @@ def index_shards(files, args):
                             try:
                                 log = json.loads(batch.column(2)[row].as_py())
                                 state, action = pose_labels(log)
-                                task = log[args.instruction_field]
+                                primary = args.instruction_field
+                                alternate = "instruction_unified" if primary == "instruction" else "instruction"
+                                task = log.get(primary)
                                 if not isinstance(task, str) or not task.strip():
-                                    raise ValueError("empty instruction")
+                                    task = log.get(alternate)
+                                    if not isinstance(task, str) or not task.strip():
+                                        skipped.add(key)
+                                        print(f"Skipping {key}: both instructions empty ({path.name})", flush=True)
+                                        continue
+                                    print(f"Using {alternate} for {key} ({path.name})", flush=True)
                             except (KeyError, TypeError, ValueError) as exc:
                                 raise ValueError(f"{path}, episode {key}: {exc}") from exc
                             task_idx = plan.tasks.setdefault(task.strip(), len(plan.tasks))
@@ -389,7 +399,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             parser.error(f"another process is converting to {out}")
-        manifest = {"writer": 2, "horizon": args.action_horizon, "size": args.size, "instruction_field": args.instruction_field,
+        manifest = {"writer": 3, "horizon": args.action_horizon, "size": args.size, "instruction_field": args.instruction_field,
                     "limit": args.limit_episodes, "files": [[f.name, f.stat().st_size, f.stat().st_mtime_ns] for f in files]}
         if out.exists():
             if (out / "meta/info.json").is_file() and (out / "conversion.json").is_file() and json.loads((out / "conversion.json").read_text()) == manifest:

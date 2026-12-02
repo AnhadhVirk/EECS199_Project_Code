@@ -8,4 +8,4 @@
 #SBATCH --time=24:00:00
 set -eu
 cd "$SLURM_SUBMIT_DIR"
-bash job.sh train.py "$@"
+bash job.sh train_with_logging.py "$@"

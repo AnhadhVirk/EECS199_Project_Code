@@ -40,8 +40,17 @@ Subsystem sftp internal-sftp
 EOF
 settings=/workspace/config/airsim_settings.json
 if [[ ! -f "$settings" ]]; then
-  cp /opt/clover/stack/catkin_ws/src/clover_vla_sim/config/airsim_settings.json "$settings"
-  chown clover:clover "$settings"
+  source_settings=/opt/clover/stack/catkin_ws/src/clover_vla_sim/config/airsim_settings.json
+  if [ -f "$source_settings" ]; then
+      cp "$source_settings" "$settings"
+  else
+      echo "WARNING: AirSim settings are missing. Configure the renderer before launching it." >&2
+  fi
+  if [ -f "$settings" ]; then
+    if ! chown clover:clover "$settings"; then
+        echo "WARNING: Could not change AirSim settings ownership; retaining existing permissions." >&2
+    fi
+  fi
 fi
 if [[ $mode == all && ! -f ${CLOVER_RENDER_EXE:-/workspace/renderer/Blocks.sh} ]]; then
   echo 'Missing Unreal launcher. Upload a matching packaged Linux Colosseum scene and set CLOVER_RENDER_EXE.' >&2

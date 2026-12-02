@@ -1,142 +1,144 @@
-# Clover 4: Docker and RunPod
+# Clover + pi0.5 + UAVFlow++ prerequisite kit (v2)
 
-This package adds a Dockerfile and a single-service docker-compose.yml to your existing dual-camera starter kit. It builds Ubuntu 20.04, ROS Noetic, Gazebo Classic 11, PX4 v1.13.3, the pinned Clover revision, and the matching Colosseum Python client. It includes startup scripts, SSH key access, process supervision and persistent workspace configuration.
+Build and publish **Linux AMD64 images from Windows PowerShell**. Windows remains your host OS; Docker Desktop supplies a Linux kernel through its WSL2 or Hyper-V backend. These are not Windows-container images, and ROS/JAX are not installed directly into Windows. Your AMD64 CPU (Intel or AMD x86-64) can build them without an NVIDIA GPU. Run simulation/training on a suitable Linux NVIDIA machine or RunPod.
 
-**Status:** shell syntax, YAML/XML structure and the inherited coordinate tests were checked. Docker is unavailable in the authoring environment: this image has NOT been built, and neither GPU rendering nor simulated flight has been tested here. The legacy package repositories/builds can need repairs. Preserve errors and fix their cause; do not bypass package signature checks. This is an adaptation of the existing reference kit, not a certified simulator image.
+## Contents and scope
 
-Unreal Engine, a packaged Colosseum environment, proprietary assets, model weights and a VLA action adapter are NOT included. Supply a Linux UE4.27.2 scene built with Colosseum revision `9b00dbf66d1979fab5f9900a4a7edb54482e2db4` (ue4.27). Retain the original guide's camera calibration, matched-world geometry and timestamp validation steps. The illustrative bracket still needs your actual dimensions.
+| Image tag suffix | Dockerfile | Purpose |
+| --- | --- | --- |
+| `-sim` | Dockerfile | Original Ubuntu 20.04 Clover/PX4/Gazebo + Colosseum bridge |
+| `-train` | Dockerfile.train | Ubuntu 22.04, Python 3.11, locked OpenPI/JAX CUDA dependencies for pi0.5 full and LoRA fine-tuning; also upstream patched PyTorch |
+| `-tgrpo` | Dockerfile.tgrpo | UAVFlow++ prerequisite development image: FlowVLA in Python 3.12 and UAV-Flow-Eval training-environment services in a separate Python 3.11 venv |
 
-## 1. Where each file runs
+**The TGRPO image is not a complete RL trainer.** At the pinned source revision, UAV-Flow-Eval explicitly states that the RL algorithm is supplied separately. The public tree includes FlowVLA training/inference, RL environment services and references to TGRPO-trained weights. Installing these dependencies does not implement TGRPO updates for pi0.5. No generic text-LLM GRPO trainer is substituted. See TGRPO.md for exact remaining work.
 
-- Dockerfile: build on a Linux/amd64 Docker builder with sufficient storage. Docker Desktop with Linux containers on Windows can build it; a GPU is not required to compile these dependencies.
-- docker-compose.yml: run on a Linux NVIDIA host with Docker Compose V2 and NVIDIA Container Toolkit configured. It reserves one GPU and exposes SSH on localhost only. This is not a tested Windows GPU graphics deployment. Your Intel Arc laptop can edit/build/SSH; it cannot satisfy this NVIDIA runtime configuration.
-- RunPod: publish the built image to a registry and deploy that image directly as an NVIDIA GPU Pod. Do not run Compose or a second Docker daemon inside the Pod. Configure the volume, environment and ports in RunPod instead.
+The separation is intentional: ROS Noetic uses an older environment, OpenPI pins Transformers 4.53.2, and FlowVLA pins Transformers 5.3.0. They cannot safely share one Python environment.
 
-The image uses root for initialization and SSH, then supervisord runs all simulator processes as `clover` (UID 1000). Unreal must not run as root. No privileged container, host networking or Docker socket is needed.
+## Windows build and publish
 
-## 2. Build the image
+1. Install Docker Desktop for Windows x86_64. Enable its Linux-container backend (WSL2 is the usual choice; Hyper-V is another supported route where available). Enable CPU virtualization if requested. No dual boot or interactive Ubuntu terminal is required.
+2. Extract the ZIP, for example to `C:\projects\Clover4_RunPod_Docker`. Open PowerShell in that directory. Keep the bundled `kit`, `scripts`, `training` and `windows` directories together.
+3. Allow ample disk in Docker Desktop's actual disk-image location, not only the Windows project folder. The three images, build caches and legacy simulator compilation can occupy many tens of GB. Start with 150–250 GB available for image builds; Unreal source builds and datasets need extra. This is an estimate, not a measured build size. Use two Clover build jobs initially.
+4. Check prerequisites, log in to Docker Hub, then build and publish. Replace `YOUR_USER` with your lowercase Docker Hub namespace. Create the `clover-suite` repository with your chosen visibility first.
 
-Extract this ZIP and open a terminal in its directory (next to Dockerfile). The bundled `kit/` is required build context. Start with two build jobs; allow ample disk for sources, build intermediates, image layers and caches. The earlier 5.8 GB workstation is unsuitable for this build.
-
-```bash
-cp .env.example .env
-# Edit .env; PUBLIC_KEY should contain your public SSH key as one line.
-docker compose build --progress plain
-```
-
-Alternatively, build without Compose or an NVIDIA runtime:
-
-```bash
-docker build --platform linux/amd64 --build-arg CLOVER_BUILD_JOBS=2 -t clover-sim:v1 .
-```
-
-Clover builds into `/opt/clover/stack`, outside the persistent volume. Do not relocate that tree: catkin/PX4 contain absolute paths. Its runtime is writable by clover. Package versions and fetched supporting repository revisions are recorded at `/opt/clover/stack/build-manifest.txt`. Main revisions are pinned, but apt packages and some supporting repositories are not fully locked. Archive a successful image by digest for reproducibility.
-
-## 3. Local Linux NVIDIA host
-
-Leave CLOVER_MODE=dev for the first launch:
-
-```bash
-docker compose up -d
-docker compose exec clover nvidia-smi
-docker compose exec --user clover clover vulkaninfo --summary
-```
-
-`nvidia-smi` checks driver visibility; verify Vulkan enumerates the allocated NVIDIA GPU and later actually returns images. Host NVIDIA graphics libraries and ICDs must be exposed by the runtime. Do not install a host kernel driver in this container. The Xvfb/Mesa path applies only to Gazebo; Unreal uses hardware Vulkan. Gazebo software-rendering performance must be measured.
-
-Copy your packaged Linux scene (the directory containing its launcher and Engine/project subdirectories):
-
-```bash
-docker compose cp ./LinuxNoEditor/. clover:/workspace/renderer/
-docker compose exec clover chown -R clover:clover /workspace/renderer
-```
-
-Ensure the package's native binaries are executable; Windows ZIP extraction may lose executable permissions. Set `CLOVER_RENDER_EXE` in .env to the actual absolute launcher path, and `CLOVER_UE_ADAPTER` to the Vulkan adapter index verified for the selected GPU. Default is `/workspace/renderer/Blocks.sh` and adapter 0.
-
-Start with `CLOVER_MODE=physics`, run `docker compose up -d`, and verify stock simulator operation. Then set `CLOVER_MODE=all` and run `docker compose up -d` again. Each mode change recreates the service while preserving the named volume.
-
-```bash
-docker compose exec clover supervisorctl -c /etc/supervisor/clover.conf status
-docker compose exec clover tail -n 80 /workspace/logs/unreal.log
-docker compose exec --user clover clover bash -lc 'source /opt/clover/stack/catkin_ws/devel/setup.bash; rostopic list'
-```
-
-Unreal starts offscreen with rendering enabled; never add `-nullrhi`. Bridge startup waits for Gazebo's state service and an AirSim RPC ping, then runs at 5 Hz. This is readiness for connection, not verification of valid synchronized images. Inspect `/vla/render/meta`, camera images and camera rate before flight or collection. Use the original guide for axis/world alignment and smoke-flight checks.
-
-The default Unreal settings copy is `/workspace/config/airsim_settings.json`. Keep it in ComputerVision mode, using local RPC port 41451. Camera/rig changes must remain consistent with the kit's rig.json; rebuild the image after editing the kit so its installed bridge and generated geometry agree. The Gazebo world and Unreal scene must match; pose synchronization does not create matching obstacles. The stock Gazebo down camera remains enabled for optical flow, while the VLA uses Unreal images.
-
-SSH from the host (if PUBLIC_KEY is set):
-
-```bash
-ssh -p 2222 clover@127.0.0.1
-```
-
-Use `/workspace/data` for finalized episodes and `/workspace/logs` for diagnostics. `docker compose down` preserves the volume; `docker compose down -v` deletes it. Back up irreplaceable data. `/opt` and manual package edits in the container are not persistent.
-
-## 4. Publish to a registry
-
-Create a repository in your chosen registry, then replace YOUR_USER below:
-
-```bash
+```powershell
+.\windows\Check-Prerequisites.ps1
 docker login
-docker tag clover-sim:v1 YOUR_USER/clover-sim:v1
-docker push YOUR_USER/clover-sim:v1
+.\windows\Build-Publish.ps1 -Repository YOUR_USER/clover-suite -Tag v2 -Target all -Push
 ```
 
-Use private registry credentials if the repository is private. The bundled image does not contain Unreal; only add engine/assets to a distributed image when your applicable licenses allow it.
+This produces:
 
-## 5. RunPod template
+```text
+YOUR_USER/clover-suite:v2-sim
+YOUR_USER/clover-suite:v2-train
+YOUR_USER/clover-suite:v2-tgrpo
+```
 
-Use Templates → New Template and configure:
+To build only the OpenPI image and keep it locally:
 
-| Setting | Value |
-| --- | --- |
-| Container image | YOUR_USER/clover-sim:v1 |
-| Compute | NVIDIA GPU; begin with one RTX 4090 or L40S |
-| Start command | Leave blank for `dev`, or `physics` / `all` as CMD overrides; preserve ENTRYPOINT |
-| TCP port | 22 |
-| HTTP ports | None required; this image does not run Jupyter |
-| Persistent mount | Attach a network volume at `/workspace` |
-| NVIDIA_DRIVER_CAPABILITIES | compute,utility,graphics,display |
-| PUBLIC_KEY | Your public SSH key, one line |
-| CLOVER_RENDER_EXE | /workspace/renderer/Blocks.sh, adjusted to your package |
-| CLOVER_UE_ADAPTER | Verified Vulkan adapter index, initially 0 for one exposed GPU |
-| CLOVER_RENDER_HZ | 5 |
+```powershell
+.\windows\Build-Publish.ps1 -Repository YOUR_USER/clover-suite -Tag v2 -Target train
+```
 
-Size the container disk to accommodate the unpacked image plus writable build/runtime overhead; inspect `docker image inspect clover-sim:v1 --format '{{.Size}}'` and allow headroom. Size the network volume for the packaged scene, caches and datasets. Source-build development can need 200–300 GB; a packaged runtime may need much less. GPU/RAM needs depend on scene and policy. Model training is not configured here.
+Omitting `-Push` uses `--load`; adding it uses `--push`. The script checks every Docker exit code and stops on failure. It never embeds registry passwords or private keys. Authenticate to GHCR with `docker login ghcr.io` if using a `ghcr.io/owner/repository` name instead. Builds use `--platform linux/amd64` explicitly.
 
-Deploy first in `dev`. Use the RunPod connection panel's **direct TCP** address and mapped port with username `clover` (this image disables root SSH). Upload the scene over SCP/SFTP to `/workspace/renderer`, which is owned by clover:
+If local policy blocks downloaded scripts, inspect them and use `Unblock-File` for these files. On a personally managed machine, a process-only `Set-ExecutionPolicy -Scope Process Bypass` is an optional workaround; comply with managed-device policy. Do not make a permanent machine-wide change just for this kit.
+
+The `.gitattributes` file preserves Unix line endings for scripts; Docker build steps also normalize shell CRLF. No Git Bash or Linux shell is required on the Windows host.
+
+### Compose alternative (also PowerShell)
+
+```powershell
+$env:IMAGE_REPO = 'YOUR_USER/clover-suite'
+$env:IMAGE_TAG = 'v2'
+docker compose -f compose.build.yml build train
+docker compose -f compose.build.yml push train
+# Use build/push without 'train' to process all three images.
+```
+
+`compose.build.yml` has no GPU reservation and is for building/pushing. Do not run `up` on it. `docker-compose.yml` is the original simulator runtime configuration; `compose.training.yml` is for GPU runtime on Linux. Building on your Intel Arc laptop is supported by design; local CUDA training on that GPU is not.
+
+## RunPod deployment
+
+Deploy each published image directly as its own GPU Pod. Do not run Docker Compose inside RunPod. Keep ENTRYPOINT and default CMD unchanged initially. Attach a persistent network volume at `/workspace`, and add your **public** SSH key as `PUBLIC_KEY`. Expose TCP 22. Use direct TCP connection details with username `clover` for `-sim` or `trainer` for the training images. There is no Jupyter server.
+
+| Image | Initial use | Suggested starting hardware |
+| --- | --- | --- |
+| sim | Graphics probe, then packaged scene | RTX 4090/L40S; enough CPU for Gazebo |
+| train: LoRA | JAX adapter tuning | Dedicated 48 GB GPU gives headroom; upstream reports >22.5 GB as a baseline |
+| train: full | Full pi0.5 fine-tuning | A100/H100 80 GB baseline; upstream reports >70 GB; dataset/batch can need more |
+| tgrpo | FlowVLA/dev or evaluation services | Size after rollout count/model selection; a graphics-capable GPU is required for UE rendering |
+
+Do not assume an A100/H100 training Pod is a suitable Unreal rendering host. Do not budget a 24 GB card to simultaneously render and LoRA-train based on a 22.5 GB training-only estimate. Multi-GPU JAX FSDP is single-node; `--fsdp-devices` must match allocated devices and compatible batch divisibility. No automatic multi-node training is configured.
+
+The images declare needed NVIDIA capabilities; preserve these at Pod creation. For sim/tgrpo rendering use `compute,utility,graphics,display`; for train use `compute,utility`. Validate graphics separately from CUDA. Training image CUDA toolkit is 12.6; actual Python wheel requirements also depend on the locked packages. Use a host driver compatible with all installed CUDA libraries and check both JAX and Torch. Do not install a kernel NVIDIA driver inside a container.
+
+Data, checkpoints and cache live under `/workspace`; installed code/environments live under `/opt`. Rebuild/publish configuration code changes or copy them into persistent storage and explicitly restore them. Container filesystem edits are not preserved by terminating a Pod.
+
+## pi0.5 full and LoRA fine-tuning
+
+The image uses upstream OpenPI commit `215abfb217dbac7d5f1273282331b9b1866c0479` and its `uv.lock` with `uv sync --frozen`. JAX/Flax/Optax, CUDA plugins, Torch, LeRobot, checkpointing, video/data and experiment tools are installed through that lock. Python is installed in `/opt/python` so the ordinary runtime user can access it. PyTorch Transformers patches are applied in copy mode, but **LoRA uses JAX**, because upstream PyTorch LoRA is unsupported at this revision.
+
+Inside the training Pod (Linux shell):
 
 ```bash
-# Replace HOST and PORT with the actual direct TCP values.
-ssh -p PORT clover@HOST
-scp -P PORT -r ./LinuxNoEditor/. clover@HOST:/workspace/renderer/
+cd /opt/openpi
+/opt/openpi/.venv/bin/python /opt/training/check_gpu.py
 ```
 
-If the template injects PUBLIC_KEY automatically, verify that it contains your expected key. No password login is enabled. The provider web terminal may be used for root diagnostics; it is not a GUI desktop. Never paste a private SSH key into an environment variable.
+Before real drone training, create and register your dataset-specific OpenPI TrainConfig in `src/openpi/training/config.py`. Use `pi05=True`, the correct action/state definitions, camera transforms, prompt mapping and weight loader. Set its `assets_base_dir` to `/workspace/assets`. Bake the config into your image for reproducibility, or keep a persistent copy of your edited config and restore it after deployment. The helper below accepts an **existing registered config**; it does not invent a Clover dataset adapter.
 
-Run `nvidia-smi` and `vulkaninfo --summary` inside the Pod, then launch the modes via its CMD setting, or from a root provider terminal start services in the existing dev container:
+Your previous LeRobot v3 conversion must be checked against the LeRobot revision in OpenPI's lock. Merely naming a folder/repository is not a schema conversion. Both front/down cameras need distinct image keys and masks, consistent extrinsics and training/inference order. No camera adapter or new token-concatenation implementation is added by this prerequisite kit.
+
+Replace `YOUR_REGISTERED_PI05_CONFIG` below with that real config name. First compute training-set normalization (do not use held-out evaluation episodes):
 
 ```bash
-supervisorctl -c /etc/supervisor/clover.conf start physics
-supervisorctl -c /etc/supervisor/clover.conf start renderer
-supervisorctl -c /etc/supervisor/clover.conf start bridge
+cd /opt/openpi
+/opt/openpi/.venv/bin/python scripts/compute_norm_stats.py --config-name YOUR_REGISTERED_PI05_CONFIG
 ```
 
-Changing template environment variables may require Pod recreation: persistent data must already be on the network volume. The network volume survives independently; the container filesystem does not. Keep all ROS/PX4/Gazebo/AirSim traffic local. Do not expose their control ports. RunPod public forwarding does not provide UDP. Remote desktop/Pixel Streaming is not included.
+Full fine-tuning:
 
-Simulator services do not automatically restart after crashes; inspect supervisor status and logs. Supervision/SSH staying alive does not prove the simulator is healthy. Stop with `supervisorctl ... stop bridge renderer physics` before finalizing a session. There is no automatic recording or arming, and no policy is launched. No 20 Hz performance claim is made.
+```bash
+/opt/openpi/.venv/bin/python /opt/training/train_pi05.py \
+  --config YOUR_REGISTERED_PI05_CONFIG --mode full \
+  --exp-name uavflow-full-v1 --batch-size 8 --steps 30000
+```
 
-## 6. Changes to the supplied kit
+LoRA fine-tuning, optionally initialized from the first-stage **JAX params directory**:
 
-Dependency/build scripts are carried over unchanged. The installed renderer launch adds `required="true"` so bridge node failure is visible as a launch-process failure. Docker wrapper scripts implement key-only SSH, user privilege dropping, readiness waits, service shutdown and local networking. The original HPC3 helper files remain in `kit/` for reference; they are not used by the image.
+```bash
+/opt/openpi/.venv/bin/python /opt/training/train_pi05.py \
+  --config YOUR_REGISTERED_PI05_CONFIG --mode lora \
+  --exp-name clover-lora-v1 --batch-size 4 --steps 10000 \
+  --initial-params /workspace/checkpoints/STAGE1_CONFIG/uavflow-full-v1/STEP/params
+```
 
-## Sources
+The second-stage config must describe the Clover dataset and its statistics. Action shapes/model architecture must remain compatible with the initial checkpoint; the launcher does not convert weights or merge adapters. Without `--initial-params`, the config's own weight loader is used. In LoRA mode it selects both upstream LoRA model variants, obtains the matching freeze filter and disables EMA. Full mode restores the standard variants and trains all parameters. Both keep the original config name/assets directory, save under `/workspace/checkpoints/<config>/<experiment>`, disable WandB upload and refuse overwrites. Choose unique experiment names; `--resume` resumes that run instead of starting a new adaptation. No training or downloads of model weights happen at image startup.
 
-- https://docs.runpod.io/pods/templates/create-custom-template
-- https://docs.runpod.io/pods/templates/manage-templates
-- https://docs.runpod.io/pods/storage/types
-- https://docs.runpod.io/pods/configuration/expose-ports
+## Linux runtime with Compose
+
+After building/pulling images, set IMAGE_REPO and IMAGE_TAG to the published names. Run one service:
+
+```bash
+docker compose -f compose.training.yml up -d train
+docker compose -f compose.training.yml exec --user trainer train \
+  /opt/openpi/.venv/bin/python /opt/training/check_gpu.py
+```
+
+`train` and `tgrpo` each request all available GPUs; do not start both together on the same host without explicitly assigning disjoint devices. They have separate persistent volumes. These Compose files do not connect a complete RL rollout loop to Clover.
+
+For the original simulator build, camera/Unreal upload, startup and diagnosis, see SIMULATOR.md. Its original `clover-sim:v1` tag examples remain usable for standalone sim builds; when using this release's PowerShell publisher set `CLOVER_IMAGE=YOUR_USER/clover-suite:v2-sim` in `.env` for the simulator runtime.
+
+## Validation and remaining checks
+
+Static shell/Python syntax, YAML/XML parsing, upstream API-field compatibility and the inherited coordinate tests were checked. Docker and PowerShell executables are unavailable in the authoring environment: no image build, PowerShell execution, dependency installation, training or GPU/Unreal run was performed. Image builds include dependency consistency checks and will fail rather than hide conflicts. Upstream old ROS repositories or third-party requirement pins may need repairs. Verify a small GPU batch before a long paid run.
+
+Sources checked 30 November 2026:
+- https://docs.docker.com/desktop/setup/install/windows-install/
 - https://docs.docker.com/compose/how-tos/gpu-support/
-- https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/docker-specialized.html
-- Original guide and starter kit, revision 30 November 2026.
+- https://github.com/Physical-Intelligence/openpi/tree/215abfb217dbac7d5f1273282331b9b1866c0479
+- https://github.com/buaa-colalab/UAV-Flow/tree/db77227379f07ff50eb111130b89063945459804
+- https://arxiv.org/html/2611.17163v1
+- https://docs.runpod.io/pods/templates/manage-templates

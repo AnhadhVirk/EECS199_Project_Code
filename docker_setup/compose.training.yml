@@ -1,0 +1,39 @@
+# Runtime on a Linux NVIDIA host. Use just ONE service at a time unless GPUs are allocated separately.
+services:
+  train:
+    image: ${IMAGE_REPO:-clover-suite}:${IMAGE_TAG:-v2}-train
+    platform: linux/amd64
+    environment:
+      PUBLIC_KEY: ${PUBLIC_KEY:-}
+    volumes:
+      - training-data:/workspace
+    ports:
+      - "127.0.0.1:2223:22"
+    shm_size: "16gb"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+  tgrpo:
+    image: ${IMAGE_REPO:-clover-suite}:${IMAGE_TAG:-v2}-tgrpo
+    platform: linux/amd64
+    environment:
+      PUBLIC_KEY: ${PUBLIC_KEY:-}
+    volumes:
+      - rl-data:/workspace
+    ports:
+      - "127.0.0.1:2224:22"
+    shm_size: "16gb"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+volumes:
+  training-data:
+  rl-data:

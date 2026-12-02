@@ -1,0 +1,21 @@
+services:
+  sim:
+    image: ${IMAGE_REPO:-clover-suite}:${IMAGE_TAG:-v2}-sim
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CLOVER_BUILD_JOBS: ${CLOVER_BUILD_JOBS:-2}
+  train:
+    image: ${IMAGE_REPO:-clover-suite}:${IMAGE_TAG:-v2}-train
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+  tgrpo:
+    image: ${IMAGE_REPO:-clover-suite}:${IMAGE_TAG:-v2}-tgrpo
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile.tgrpo

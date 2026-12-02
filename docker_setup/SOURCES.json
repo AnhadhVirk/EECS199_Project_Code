@@ -1,0 +1,6 @@
+{
+  "openpi": "215abfb217dbac7d5f1273282331b9b1866c0479",
+  "uav_flow": "db77227379f07ff50eb111130b89063945459804",
+  "checked": "2026-11-30",
+  "tgrpo_status": "Prerequisites only. Pinned UAV-Flow-Eval README says RL training algorithm supplied separately."
+}

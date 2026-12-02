@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+FROM nvidia/cuda:12.6.3-devel-ubuntu22.04
+COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /usr/local/bin/
+ARG UAVFLOW_REF=db77227379f07ff50eb111130b89063945459804
+ENV UV_PYTHON_INSTALL_DIR=/opt/python DEBIAN_FRONTEND=noninteractive UV_LINK_MODE=copy GIT_LFS_SKIP_SMUDGE=1     NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display     HF_HOME=/workspace/cache/huggingface WANDB_DIR=/workspace/logs WANDB_MODE=offline     DS_BUILD_OPS=0
+RUN apt-get update && apt-get install -y --no-install-recommends     ca-certificates git git-lfs build-essential ninja-build curl ffmpeg     libgl1 libglib2.0-0 libvulkan1 vulkan-tools libxrandr2 libxinerama1 libxcursor1     libxi6 libasound2 libpulse0 libsdl2-2.0-0 openssh-server tini && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/buaa-colalab/UAV-Flow.git /opt/uav-flow &&     cd /opt/uav-flow && git checkout "$UAVFLOW_REF"
+# Upstream FlowVLA and evaluation require different Python versions: isolate them.
+RUN uv python install 3.12 3.11 && uv venv --python 3.12 /opt/flow-venv &&     uv pip install --python /opt/flow-venv/bin/python -r /opt/uav-flow/flowVLA/requirements.txt &&     uv pip install --python /opt/flow-venv/bin/python -e /opt/uav-flow/flowVLA &&     uv pip check --python /opt/flow-venv/bin/python
+RUN uv venv --python 3.11 /opt/eval-venv &&     uv pip install --python /opt/eval-venv/bin/python /opt/uav-flow/UAV-Flow-Eval &&     uv pip check --python /opt/eval-venv/bin/python
+RUN useradd -m -u 1000 -s /bin/bash trainer &&     chown -R trainer:trainer /opt/uav-flow /opt/flow-venv /opt/eval-venv
+COPY training /opt/training
+RUN sed -i 's/\r$//' /opt/training/*.sh && chmod +x /opt/training/*.sh
+ENV PATH=/opt/flow-venv/bin:$PATH
+WORKDIR /opt/uav-flow/flowVLA
+EXPOSE 22
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/opt/training/entrypoint.sh"]
+CMD ["sleep", "infinity"]

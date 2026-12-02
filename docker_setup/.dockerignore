@@ -6,3 +6,7 @@
 !scripts/**
 **/__pycache__
 **/*.pyc
+!Dockerfile.train
+!Dockerfile.tgrpo
+!training/
+!training/**

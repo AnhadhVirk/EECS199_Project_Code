@@ -1,9 +1,9 @@
 #!/bin/bash
 #SBATCH -p gpu
-#SBATCH --gres=gpu:A100:1
+#SBATCH --gres=gpu:RTX600:1
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=12
+#SBATCH --cpus-per-task=10
 #SBATCH --mem=90G
 #SBATCH --time=24:00:00
 set -eu

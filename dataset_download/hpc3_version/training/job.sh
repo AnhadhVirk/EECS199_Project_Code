@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eo pipefail
+module load "${SINGULARITY_MODULE:-singularity}"
+set -u
+base="${BASE:-/pub/$USER/uavflow}"
+mkdir -p "$base/training" "$base/cache"
+kit="${SLURM_SUBMIT_DIR:-$PWD}"
+gpu=()
+if [[ $1 == train.py ]]; then gpu=(--nv); fi
+export SINGULARITYENV_HF_LEROBOT_HOME=/work/lerobot
+export SINGULARITYENV_HF_HOME=/work/cache/huggingface
+export SINGULARITYENV_HF_TOKEN_PATH="$HOME/.cache/huggingface/token"
+export SINGULARITYENV_OPENPI_DATA_HOME=/work/cache/openpi
+export SINGULARITYENV_OMP_NUM_THREADS=1
+if [[ -n ${CUDA_VISIBLE_DEVICES:-} ]]; then export SINGULARITYENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"; fi
+exec singularity exec --cleanenv "${gpu[@]}" --bind "$base:/work,$kit:/kit:ro" --pwd /work "${TRAIN_SIF:-$base/v2-train.sif}" /opt/openpi/.venv/bin/python "/kit/$1" "${@:2}"

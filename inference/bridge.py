@@ -31,7 +31,7 @@ def main():
     p.add_argument('--log',required=True,help='new JSONL file')
     a=p.parse_args(rospy.myargv()[1:])
     if a.max_age_ms<=0 or not a.prompt.strip(): p.error('Set a positive freshness budget and a prompt')
-    cmd=['srun','-p','gpu32','-A',a.account,'--gres=gpu:RTX6000:1','-N1','-n1','-c8','--mem=64G','-t','02:00:00',
+    cmd=['srun','-p','free-gpu32','-A',a.account,'--gres=gpu:RTX6000:1','-N1','-n1','-c8','--mem=64G','-t','02:00:00',
          'bash',a.remote_dir.rstrip('/')+'/hpc.sh','--kind',a.kind,'--experiment',a.experiment]
     proc=subprocess.Popen(['ssh','-T','-o','ServerAliveInterval=15',a.ssh,'bash -lc '+shlex.quote('exec '+shlex.join(cmd))],
                            stdin=subprocess.PIPE,stdout=subprocess.PIPE)

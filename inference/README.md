@@ -4,6 +4,8 @@ Copy this folder to HPC3 and the Linux ground station. Only chunk_receiver.py is
 
 ## Cluster
 
+The ground-station bridge requests the HPC3 `free-gpu32` partition.
+
 The default SIF, dataset and trained checkpoints are under /pub/$USER/uavflow, using the layout from Clover_HPC3.zip. Set BASE or TRAIN_SIF in the **remote** environment for a different location. The worker reads the selected completed run's horizon, parameters and assets. For LoRA it also verifies the conversion.json hash against training and uses its lateral sign convention. For a full-only experiment specify --kind full --experiment uavflow-full and explicitly supply --lateral left or right on the bridge after checking the parent convention. Full mode feeds front only; the ROS bridge still synchronises both cameras, matching this Clover installation. A downloaded HF snapshot alone needs its matching run config/adapter and a loader change; the supplied launcher uses the local HPC3 training output.
 
 ## Ground station
@@ -13,7 +15,7 @@ Use a ROS Noetic Linux ground station or a Linux ROS environment with bidirectio
 For a recorded-bag test use an isolated local ROS master. Set /use_sim_time true, start the bridge and receiver, wait for the GPU job to load/warm up, then play the bag once with rosbag play --clock. A bag that starts before GPU warm-up may finish before inference is ready. For live tests use the drone's ROS master and system time. Begin a new bridge session at the intended episode origin, since pose-relative state is anchored to the first accepted observation. Do not reset local pose or ROS time mid-episode.
 
     source /opt/ros/noetic/setup.bash
-    python3 bridge.py --ssh anhadhv@hpc3.rcic.uci.edu --account YOUR_GPU32_ACCOUNT \
+    python3 bridge.py --ssh anhadhv@hpc3.rcic.uci.edu --account YOUR_SLURM_ACCOUNT \
       --remote-dir /pub/anhadhv/Clover_Inference --kind lora --experiment clover-lora \
       --prompt 'Hover over the black box' --log trial01.jsonl
 
